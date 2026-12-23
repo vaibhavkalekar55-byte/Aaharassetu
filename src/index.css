@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-forest-deep: #072916;
+  --color-forest: #114B29;
+  --color-forest-light: #1A683B;
+  --color-emerald-core: #10B981;
+  --color-emerald-bright: #34D399;
+  --color-emerald-soft: #D6F7E8;
+  --color-saffron: #EA580C;
+  --color-amber-glow: #F59E0B;
+
+  --color-light-canvas: #F4F8F5;
+  --color-light-border: #DCE8E0;
+  --color-dark-canvas: #07100B;
+  --color-dark-card: #0F1D15;
+  --color-dark-border: #284634;
+
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F4F8F5;
+    color: #0B1F14;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark {
+    background-color: #07100B;
+    color: #ECFDF5;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.geo-radar-surface {
+  background: radial-gradient(circle at 50% 48%, #0C3621 0%, #092B1A 45%, #072315 100%);
+}
+
+@keyframes radarSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-radar-sweep {
+  animation: radarSweep 6s linear infinite;
+}
+
+@keyframes beaconPulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.animate-beacon-pulse {
+  animation: beaconPulse 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.surface-card {
+  @apply bg-white border border-[#DCE8E0] rounded-2xl shadow-[0_1px_2px_rgba(7,41,22,0.04)] dark:bg-[#0F1D15] dark:border-[#284634] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)];
+}
+
+.glass-bar {
+  @apply bg-white/80 backdrop-blur-xl border-b border-[#DCE8E0] dark:bg-[#07100B]/80 dark:border-[#284634];
+}
+
+.subtle-grid {
+  background-image:
+    linear-gradient(to right, rgba(52, 211, 153, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(52, 211, 153, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(17, 75, 41, 0.22);
+  border-radius: 9999px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(52, 211, 153, 0.22);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-area,
+  #printable-area * {
+    visibility: visible;
+  }
+  #printable-area {
+    position: fixed;
+    inset: 0;
+    background: white !important;
+    color: #072916 !important;
+    padding: 32px;
+  }
+}

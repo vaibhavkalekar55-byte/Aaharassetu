@@ -1,0 +1,6 @@
+{
+  "name": "AaharaSetu",
+  "description": "Save Food. Share Hope. Serve Humanity. Real-time international food-rescue platform with QR chain-of-custody, live GPS Geo-Radar, role-based dashboards, 7 Indian languages, and Aahara AI Copilot.",
+  "requestFramePermissions": ["camera", "geolocation", "microphone"],
+  "majorCapabilities": []
+}

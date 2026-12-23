@@ -1,0 +1,214 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'vaibhavkalekar55@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function getUserVerification() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verificationStatus;
+    }
+
+    function isVerifiedNgo() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (getUserRole() == 'NGO' || getUserRole() == 'ngo')
+        && (getUserVerification() == 'APPROVED' || getUserVerification() == 'approved');
+    }
+
+    function isValidRole(role) {
+      return role in ['DONOR', 'NGO', 'VOLUNTEER', 'ADMIN', 'donor', 'ngo', 'volunteer', 'admin'];
+    }
+
+    function isTerminalStatus(status) {
+      return status in ['DISTRIBUTED', 'CANCELLED', 'EXPIRED', 'distributed', 'cancelled', 'expired'];
+    }
+
+    // 1. Private user profiles (PII: owner or admin only)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.role is string
+        && isValidRole(request.resource.data.role)
+        && (
+          isAdmin()
+          || (
+            request.resource.data.role in ['DONOR', 'donor']
+            && request.resource.data.verificationStatus in ['APPROVED', 'approved', 'PENDING', 'pending']
+          )
+          || (
+            request.resource.data.role in ['NGO', 'VOLUNTEER', 'ngo', 'volunteer']
+            && request.resource.data.verificationStatus in ['PENDING', 'pending']
+          )
+        );
+
+      allow update: if isAdmin()
+        || (
+          isOwner(userId)
+          && (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)
+          && (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == resource.data.verificationStatus)
+          && (!('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid)
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 2. Non-PII public-to-signed-in directory & leaderboard
+    match /directory/{userId} {
+      allow read: if isSignedIn();
+
+      allow create: if isOwner(userId)
+        && (
+          isAdmin()
+          || (
+            request.resource.data.role in ['DONOR', 'donor']
+            && request.resource.data.verificationStatus in ['APPROVED', 'approved', 'PENDING', 'pending']
+          )
+          || (
+            request.resource.data.role in ['NGO', 'VOLUNTEER', 'ngo', 'volunteer']
+            && request.resource.data.verificationStatus in ['PENDING', 'pending']
+          )
+        );
+
+      allow update: if isAdmin()
+        || (
+          isOwner(userId)
+          && (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)
+          && (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == resource.data.verificationStatus)
+        )
+        || (
+          isVerifiedNgo()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['totalKgRescued', 'totalMealsSaved', 'totalDeliveries', 'beneficiariesServed', 'updatedAt'])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. Donations with state-machine terminal lock
+    match /donations/{donationId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.donorId == request.auth.uid
+        && request.resource.data.quantityKg is number
+        && request.resource.data.quantityKg > 0
+        && request.resource.data.status in ['AVAILABLE', 'available'];
+
+      allow update: if isSignedIn()
+        && !isTerminalStatus(resource.data.status)
+        && (
+          isAdmin()
+          || (
+            request.resource.data.status in ['ACCEPTED', 'accepted']
+            && resource.data.status in ['AVAILABLE', 'available']
+            && isVerifiedNgo()
+          )
+          || (
+            request.resource.data.status in ['CANCELLED', 'cancelled']
+            && resource.data.donorId == request.auth.uid
+          )
+          || (
+            request.resource.data.status != 'EXPIRED'
+            && request.resource.data.status != 'expired'
+            && (
+              resource.data.donorId == request.auth.uid
+              || resource.data.acceptedByNgoId == request.auth.uid
+              || resource.data.assignedVolunteerId == request.auth.uid
+              || isVerifiedNgo()
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 4. Immutable append-only QR verification audit log
+    match /qr_verifications/{verificationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.verifiedByUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // 5. Scoped notifications
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // 6. Immutable distribution proof records
+    match /distributions/{distributionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && (request.resource.data.ngoId == request.auth.uid || isAdmin());
+      allow update, delete: if false;
+    }
+
+    // 7. Complaints & disputes
+    match /complaints/{complaintId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status in ['OPEN', 'open'];
+      allow update, delete: if isAdmin();
+    }
+
+    // 8. Reviews
+    match /reviews/{reviewId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // 9. Live volunteer GPS location updates
+    match /location_updates/{updateId} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(updateId) || isVerifiedNgo() || isAdmin();
+      allow delete: if isOwner(updateId) || isAdmin();
+    }
+
+    // 10. Immutable admin action logs
+    match /admin_logs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // 11. Platform configuration
+    match /platform_config/{configId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // 12. Admin allowlist
+    match /admins/{adminId} {
+      allow read: if isOwner(adminId) || isAdmin();
+      allow write: if isAdmin();
+    }
+  }
+}
